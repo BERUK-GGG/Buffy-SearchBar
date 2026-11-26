@@ -1,63 +1,127 @@
-# ctf-knowledge
+# Buffy search
 
-Semantic search, technique clustering and an RDF knowledge graph over the CTF writeups shown on
-[berukgebru.com/ctf/](https://berukgebru.com/ctf/). This is a sibling project.
+[![ci](https://github.com/BERUK-GGG/Buffy-SearchBar/actions/workflows/ci.yml/badge.svg)](https://github.com/BERUK-GGG/Buffy-SearchBar/actions/workflows/ci.yml)
 
-**Status: Phase 1.** The CPU pipeline is built. Phase 0 notebooks are kept for experiments.
+Semantic search, technique clustering and a small RDF knowledge graph over the CTF writeups shown on
+[berukgebru.com/ctf/](https://berukgebru.com/ctf/). It's a sibling project to the site.
 
-## Pipeline (CPU only, no GPU or torch)
+The site's search only matched titles, so searching `php exploits` or `tryhackme` returned nothing.
+This project indexes the content of the writeups, so a query finds the section where something
+actually happened, even when the writeup uses different words.
 
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements-pipeline.txt
-.venv/bin/python -m pipeline.build              # fetch new writeups, embed only what changed, rebuild
-.venv/bin/python -m pipeline.build --refetch    # after editing a writeup in Drive
-.venv/bin/python -m pipeline.evaluate --per-query
+```
+query: "breaking out of containers"
+  1. Matryoshka   Level 2 - Docker Socket Escape > Container Inspection
+  2. Sequence     Docker Environment Discovery > Identifying Docker Containers
+  3. contrabando  Docker Container Enumeration
 ```
 
-| module | does |
-|---|---|
-| `fetch.py` | writeups via the portfolio's public Drive proxy -> `data/raw/` |
-| `chunk.py` | heading-based chunks; flags recap sections (Summary, Attack Chain, ...) |
-| `embed.py` | mxbai-embed-large **int8 ONNX** on CPU; content-hash cache in `data/cache/` |
-| `cluster.py` | UMAP + HDBSCAN on title-less vectors (recap excluded), c-TF-IDF labels |
-| `rdf.py` | knowledge graph -> `graph.ttl` |
-| `search.py` | hybrid search (dense + BM25, RRF) and free-text -> concept clusters; used by the future service |
-| `build.py` | runs everything -> `data/index/` (what the service ships) + `manifest.json` with eval scores |
+## How it works
 
-Cost on a laptop i5-8350U: cold build ~15 min (665 chunks x 2 views), cached rebuild ~13 s,
-a new writeup ~1 min. Search quality: hybrid nDCG@10 0.848 (the fp16 GPU run on Colab: 0.839).
+```
+writeups (Google Drive, via the site's proxy)
+   │
+   ├─ chunk by markdown heading (~90 words; code output truncated)
+   ├─ embed with mxbai-embed-large-v1 (int8 ONNX, CPU)
+   │     search view:  title + section + body
+   │     cluster view: section + body   ← without the title, chunks cluster by writeup, not technique
+   ├─ UMAP → HDBSCAN → c-TF-IDF labels  → technique clusters ("lfi, ssrf, php", "docker, container, escape")
+   └─ RDF graph (writeups, platforms, sections, clusters, similarity) → SPARQL
+                                │
+query ──▶ dense (cosine) ─┐     ▼
+      └─▶ BM25 ──────────┴─▶ reciprocal rank fusion ──▶ ranked writeups + matching section
+```
 
-## Notebooks
+## Results
 
-| # | notebook | what it answers | outputs (`data/out/`) |
+Evaluated on 34 hand-labelled queries (`eval/queries.yaml`): paraphrased ("making the server send
+requests to internal services"), exact-term ("XXE") and metadata ("tryhackme").
+
+| model (heading chunks, hybrid) | nDCG@10 | semantic | lexical |
 |---|---|---|---|
-| 01 | `fetch_and_chunk` | Get the writeups; how should we cut them up? | `docs.json`, `chunks_{heading,fixed}.json` |
-| 02 | `embed_compare_models` | Which embedding model + chunking finds the right writeups? Dense vs BM25 vs hybrid? | `chunks.json`, `vectors.npy`, `model_choice.json`, `eval_results.csv` |
-| 03 | `cluster_explore` | Do technique groups emerge on their own? (UMAP + HDBSCAN + c-TF-IDF) | `clusters.json`, `chunk_clusters.json`, `doc_neighbors.json`, `cluster_map.html` |
-| 04 | `rdf_sparql` | Writeups/clusters as RDF triples, queried with SPARQL; semantic → graph search | `graph.ttl` |
+| **mxbai-embed-large-v1** | **0.839** | **0.824** | 0.908 |
+| bge-large-en-v1.5 | 0.839 | 0.811 | 0.996 |
+| nomic-embed-text-v1.5 | 0.825 | 0.795 | 0.996 |
+| e5-large-v2 | 0.815 | 0.786 | 0.982 |
+| bge-base-en-v1.5 | 0.790 | 0.767 | 0.908 |
+| all-MiniLM-L6-v2 | 0.736 | 0.738 | 0.653 |
 
-Run them in order: each one reads the previous one's outputs. The eval set is `eval/queries.yaml`, and the
-ontology is `ontology/ctf.ttl`.
+| retrieval method (mxbai, int8 on CPU) | nDCG@10 |
+|---|---|
+| BM25 only | 0.743 |
+| embeddings only | 0.806 |
+| **hybrid (RRF)** | **0.848** |
 
-Writeups are fetched through the portfolio's public `/api/drive/` proxy, so **no API key is needed**.
+Things that turned out to matter:
+- **Hybrid beats either method on its own.** Embeddings handle paraphrases; BM25 handles exact names and acronyms.
+- **Heading chunks beat fixed windows**, especially for exact-term queries (0.91 vs 0.75).
+- **int8 quantisation costs nothing measurable** (0.836 vs 0.839 for fp16 on GPU), at ~3× the CPU speed.
+- **Recap sections** (Summary, Attack Chain…) mention every technique. They're kept for search but
+  excluded from clustering and from result snippets.
+- **Concept lookup always answers.** Mapping a query to a cluster works for real topics, but neither an
+  absolute similarity cutoff nor a z-score could tell good queries from nonsense ones. It's exposed as an
+  experimental field until the clusters get curated labels.
 
-## Run locally (CPU)
+## Repo layout
+
+| path | |
+|---|---|
+| `notebooks/` | Phase 0 experiments, Colab-ready (GPU): chunking, model comparison, clustering, RDF/SPARQL |
+| `pipeline/` | CPU build: fetch → chunk → embed (cached by content hash) → cluster → RDF → eval |
+| `service/` | FastAPI search API with Prometheus metrics |
+| `eval/queries.yaml` | evaluation set |
+| `ontology/ctf.ttl` | RDF vocabulary |
+| `tests/` | unit + API tests with a model-free fixture index |
+
+Writeups are fetched through the site's public `/api/drive/` proxy, so no API key is needed.
+
+## Run it
 
 ```bash
 python3 -m venv .venv
+.venv/bin/pip install -r requirements-pipeline.txt -r requirements-service.txt
+
+.venv/bin/python -m pipeline.build              # ~15 min cold on a laptop CPU, ~15 s when nothing changed
+.venv/bin/python -m pipeline.build --refetch    # after editing a writeup in Drive
+.venv/bin/python -m pipeline.evaluate --per-query
+.venv/bin/python -m pipeline.search             # interactive query prompt
+.venv/bin/uvicorn service.app:app --port 8000   # API at http://localhost:8000/docs
+```
+
+Docker (after a build, so `data/index/` exists):
+
+```bash
+docker build -t buffy-search .
+docker run -p 8000:8000 buffy-search      # ~680 MB image, ~600 MB RAM, works offline
+```
+
+### API
+
+| endpoint | |
+|---|---|
+| `GET /search?q=…&k=10&method=hybrid` | ranked writeups with matching section and snippet (`method`: hybrid, dense, bm25) |
+| `GET /similar/{id}` | nearest writeups by embedding |
+| `GET /clusters` | technique clusters and their writeups |
+| `GET /concepts?q=…` | experimental: query → clusters |
+| `GET /health`, `GET /metrics` | status, Prometheus metrics |
+
+### Notebooks
+
+Locally (CPU; notebook 02 then only compares the three small models):
+
+```bash
 .venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu   # avoids the multi-GB CUDA build
 .venv/bin/pip install -r requirements.txt
 .venv/bin/jupyter lab notebooks/
 ```
 
-On CPU, notebook 02 only runs the three small models (`QUICK` mode, ~10 min).
+On Colab (GPU, all 7 models): copy the repo folder to *My Drive/ctf-knowledge*, open a notebook with
+Colab, pick a T4 GPU runtime and run all. Outputs go to `data/out/` on Drive, so each notebook picks
+up the previous one's results.
 
-## Run on Google Colab (GPU)
+## Deployment
 
-1. Copy this whole folder to **My Drive/ctf-knowledge** (or sync it with Google Drive for desktop).
-2. In Drive, open a notebook → *Open with → Google Colaboratory*.
-3. *Runtime → Change runtime type → T4 GPU*.
-4. Run all. The first cell mounts Drive. Dependencies are installed automatically and outputs land in
-   `My Drive/ctf-knowledge/data/out`, so the next notebook (and your synced local copy) picks them up.
-
-On GPU, notebook 02 compares all 7 models (adds bge-large, e5-large, mxbai-large, nomic).
+Runs as one container in my homelab (Proxmox LXC), behind the site's nginx at `/api/search`.
+A daily job rebuilds the index, and only redeploys if something changed and the eval score holds.
+That job lives in a private repo: this repo's CI only uses GitHub-hosted runners, so nothing
+here can reach the homelab.

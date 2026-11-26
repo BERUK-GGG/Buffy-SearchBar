@@ -24,7 +24,7 @@ class Embedder:
         self.tok.enable_truncation(max_length=model["max_tokens"])
         self.tok.enable_padding()
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = threads or os.cpu_count() or 1
+        opts.intra_op_num_threads = threads or int(os.environ.get("EMBED_THREADS", 0)) or os.cpu_count() or 1
         self.sess = ort.InferenceSession(onnx_path, opts, providers=["CPUExecutionProvider"])
         self.input_names = {i.name for i in self.sess.get_inputs()}
 

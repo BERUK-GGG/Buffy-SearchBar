@@ -1,0 +1,7 @@
+# whitelist: only what the image needs
+*
+!requirements-service.txt
+!pipeline/
+!service/
+!data/index/
+**/__pycache__

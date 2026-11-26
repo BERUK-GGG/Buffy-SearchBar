@@ -39,6 +39,12 @@ class Index:
         self.clusters = {c["id"]: c for c in json.loads((index_dir / "clusters.json").read_text())}
         self.X = np.load(index_dir / "vectors.npy").astype(np.float32)
         self.doc_ids = [c["doc_id"] for c in self.chunks]
+        self.recap = np.array([c.get("recap", False) for c in self.chunks])
+        self.doc_chunks = {}
+        for i, d in enumerate(self.doc_ids):
+            self.doc_chunks.setdefault(d, []).append(i)
+        self.neighbors = json.loads((index_dir / "doc_neighbors.json").read_text()) \
+            if (index_dir / "doc_neighbors.json").exists() else {}
         self.bm25 = BM25Okapi([tokenize(c["text"]) for c in self.chunks])
         self._embedder = embedder
 
@@ -49,8 +55,16 @@ class Index:
             self._embedder = Embedder()
         return self._embedder
 
+    def _snippet_chunk(self, doc_id, sims):
+        """Best-matching chunk of a writeup, preferring real sections over recap ones
+        (Summary/Attack Chain mention everything, so they'd otherwise win the snippet)."""
+        idx = self.doc_chunks[doc_id]
+        real = [i for i in idx if not self.recap[i]] or idx
+        return max(real, key=lambda i: sims[i])
+
     def search(self, query, k=10, method="hybrid", qvec=None):
-        dense_rank, dense_best = rank_docs(self.X @ (self.embedder.query(query) if qvec is None else qvec), self.doc_ids)
+        sims = self.X @ (self.embedder.query(query) if qvec is None else qvec)
+        dense_rank, dense_best = rank_docs(sims, self.doc_ids)
         if method == "dense":
             ranked = dense_rank
         else:
@@ -58,8 +72,8 @@ class Index:
             ranked = bm_rank if method == "bm25" else rrf(dense_rank, bm_rank)
         out = []
         for d in ranked[:k]:
-            score, i = dense_best[d]
-            c = self.chunks[i]
+            score = dense_best[d][0]
+            c = self.chunks[self._snippet_chunk(d, sims)]
             out.append({
                 "id": d,
                 "title": self.docs[d]["title"],
@@ -72,9 +86,14 @@ class Index:
         return out
 
     def concepts(self, query, k=25, max_clusters=3, min_ratio=0.4, qvec=None):
-        """Free text -> technique clusters. The k nearest chunks vote (weighted by similarity) for
-        their non-generic cluster; a runner-up only counts if its vote is >= min_ratio of the
-        winner's, which stops weak, unrelated clusters from tagging along."""
+        """EXPERIMENTAL. Free text -> technique clusters: the k nearest chunks vote (weighted by
+        similarity) for their non-generic cluster; a runner-up only counts if its vote is
+        >= min_ratio of the winner's.
+
+        Known limit: it always answers. Unsupervised clusters can't say "nothing fits"; neither an
+        absolute similarity cutoff nor a z-score separated good from bad queries in testing
+        ("how to bake bread" outscored "php exploits"). Curated cluster labels would fix this.
+        """
         sims = self.X @ (self.embedder.query(query) if qvec is None else qvec)
         votes = {}
         for i in np.argsort(-sims)[:k]:
@@ -85,8 +104,13 @@ class Index:
             return []
         ranked = sorted(votes, key=votes.get, reverse=True)
         top = votes[ranked[0]]
-        return [{"id": cid, "label": self.clusters[cid]["label"], "vote": round(votes[cid] / top, 3)}
+        return [{"id": cid, "label": self.clusters[cid]["label"], "terms": self.clusters[cid]["terms"][:6],
+                 "vote": round(votes[cid] / top, 3)}
                 for cid in ranked[:max_clusters] if votes[cid] >= min_ratio * top]
+
+    def similar(self, doc_id):
+        return [{"id": d, "title": self.docs[d]["title"], "platform": self.docs[d]["platform"], "score": s}
+                for d, s in self.neighbors.get(doc_id, []) if d in self.docs]
 
 
 # ---------------------------------------------------------------------------------------
