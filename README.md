@@ -1,4 +1,4 @@
-# Buffy search
+# Buffy Search Bar
 
 [![ci](https://github.com/BERUK-GGG/Buffy-SearchBar/actions/workflows/ci.yml/badge.svg)](https://github.com/BERUK-GGG/Buffy-SearchBar/actions/workflows/ci.yml)
 
