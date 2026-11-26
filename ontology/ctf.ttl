@@ -1,0 +1,70 @@
+@prefix ctf:     <https://berukgebru.com/ctf/ontology#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+# Small vocabulary for the CTF knowledge graph.
+# Instances live under https://berukgebru.com/ctf/id/{writeup,platform,section,cluster}/...
+
+ctf: a owl:Ontology ;
+    rdfs:label "CTF writeup knowledge graph" ;
+    dcterms:description "Writeups, their sections, and technique clusters learned from embeddings." .
+
+# ---- Classes -------------------------------------------------------------------------
+
+ctf:Writeup a owl:Class ;
+    rdfs:label "Writeup" ;
+    rdfs:comment "One CTF room / challenge writeup." .
+
+ctf:Platform a owl:Class ;
+    rdfs:label "Platform" ;
+    rdfs:comment "Where the challenge is hosted (TryHackMe, HackTheBox, OffSec, FRA)." .
+
+ctf:Section a owl:Class ;
+    rdfs:label "Section" ;
+    rdfs:comment "A chunk of a writeup, the unit that gets embedded." .
+
+ctf:TechniqueCluster a owl:Class ;
+    rdfs:subClassOf skos:Concept ;
+    rdfs:label "Technique cluster" ;
+    rdfs:comment "A group of semantically similar sections found by UMAP + HDBSCAN; labelled by c-TF-IDF terms." .
+
+ctf:TopicShare a owl:Class ;
+    rdfs:label "Topic share" ;
+    rdfs:comment "N-ary relation node: how much of a writeup belongs to a cluster." .
+
+# ---- Object properties ---------------------------------------------------------------
+
+ctf:onPlatform a owl:ObjectProperty ;
+    rdfs:domain ctf:Writeup ; rdfs:range ctf:Platform .
+
+ctf:hasSection a owl:ObjectProperty ;
+    rdfs:domain ctf:Writeup ; rdfs:range ctf:Section .
+
+ctf:inCluster a owl:ObjectProperty ;
+    rdfs:domain ctf:Section ; rdfs:range ctf:TechniqueCluster .
+
+ctf:hasTopic a owl:ObjectProperty ;
+    rdfs:domain ctf:Writeup ; rdfs:range ctf:TopicShare .
+
+ctf:cluster a owl:ObjectProperty ;
+    rdfs:domain ctf:TopicShare ; rdfs:range ctf:TechniqueCluster .
+
+ctf:coversCluster a owl:ObjectProperty ;
+    rdfs:comment "Shortcut: the writeup has a TopicShare above a threshold for this cluster." ;
+    rdfs:domain ctf:Writeup ; rdfs:range ctf:TechniqueCluster .
+
+ctf:similarTo a owl:ObjectProperty ;
+    rdfs:comment "Nearest neighbour by embedding similarity (directed: top-k of the subject)." ;
+    rdfs:domain ctf:Writeup ; rdfs:range ctf:Writeup .
+
+# ---- Datatype properties -------------------------------------------------------------
+
+ctf:weight        a owl:DatatypeProperty ; rdfs:domain ctf:TopicShare ; rdfs:range xsd:decimal .
+ctf:isGeneric     a owl:DatatypeProperty ; rdfs:domain ctf:TechniqueCluster ; rdfs:range xsd:boolean ;
+    rdfs:comment "True for methodology clusters (port scans, flags) that appear in most writeups." .
+ctf:driveFolderId a owl:DatatypeProperty ; rdfs:domain ctf:Writeup ; rdfs:range xsd:string .
+ctf:wordCount     a owl:DatatypeProperty ; rdfs:domain ctf:Writeup ; rdfs:range xsd:integer .
+ctf:series        a owl:DatatypeProperty ; rdfs:domain ctf:Writeup ; rdfs:range xsd:string .

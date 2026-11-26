@@ -1,0 +1,145 @@
+# Search evaluation set.
+# Each query lists the writeups (or `relevant_platform`) (doc ids = slugified filenames in data/raw/) that SHOULD rank high.
+# Ground truth was built from section headings + term counts across the 38 writeups, then hand-checked.
+# Most queries are deliberately paraphrased (no exact keyword) to test *semantic* retrieval.
+# kind: semantic  -> meaning-based, dense embeddings should shine
+#       lexical   -> exact term / name, BM25 should shine
+#       metadata  -> answered by index fields (platform), not by content; kept to show the gap
+
+queries:
+  - q: php exploits
+    kind: semantic
+    relevant: [contrabando, include, recruit, extract, sequence, empline, injectics, domino, hammer, inteceptor, support, cmspit]
+
+  - q: reading arbitrary files from the web server
+    kind: semantic
+    relevant: [include, contrabando, bookstore, intranet, support, recruit, mustacchio]
+
+  - q: turning a file inclusion bug into remote code execution
+    kind: semantic
+    relevant: [include, contrabando]
+
+  - q: sql injection
+    kind: lexical
+    relevant: [injectics, silent-monitor, recruit, hijack]
+
+  - q: getting past a login page without knowing the password
+    kind: semantic
+    # hijack/intranet/whats-my-name added after review: session-cookie cracking, Flask session forgery, cookie theft
+    relevant: [silent-monitor, injectics, silver-platter, inteceptor, extract, hammer, support, hijack, intranet, whats-my-name]
+
+  - q: privilege escalation through sudo misconfiguration
+    kind: semantic
+    relevant: [creativ, contrabando, domino, election1, hijack, intranet, silver-platter, vulnnet-dotpy, smog]
+
+  - q: abusing a setuid binary to become root
+    kind: semantic
+    relevant: [bookstore, election1, mustacchio, domino]
+
+  - q: scheduled task running as root that we can modify
+    kind: semantic
+    relevant: [devilpy, domino, smog]
+
+  - q: stealing an admin session cookie with javascript
+    kind: semantic
+    relevant: [whats-my-name, sequence, farewell, dombasedattacks]
+
+  - q: making the server send requests to internal services
+    kind: semantic
+    relevant: [creativ, extract, recruit, include, inteceptor, sequence, contrabando]
+
+  - q: insecure deserialization
+    kind: lexical
+    relevant: [beachbar]
+
+  - q: desync between front-end proxy and back-end server
+    kind: semantic
+    relevant: [elbandito, contrabando]
+
+  - q: windows machine dumping password hashes
+    kind: semantic
+    relevant: [blueprint]
+
+  - q: breaking out of a docker container to the host
+    kind: semantic
+    relevant: [matryoshka, sequence, contrabando]
+
+  - q: forging or tampering with session tokens
+    kind: semantic
+    relevant: [domino, hammer, sequence, extract, silent-monitor, support]
+
+  - q: exploiting a timing window by sending many requests at once
+    kind: semantic
+    relevant: [racecondition]
+
+  - q: accessing other users' data by changing an id in the request
+    kind: semantic
+    relevant: [domino, include, silver-platter]
+
+  - q: brute forcing a login form
+    kind: semantic
+    relevant: [hijack, hammer, farewell, domino, intranet, support]
+
+  - q: getting around a web application firewall or rate limit
+    kind: semantic
+    relevant: [farewell, intranet, hammer, vulnnet-dotpy, injectics]
+
+  - q: server side template injection in a python web app
+    kind: semantic
+    relevant: [vulnnet-dotpy, injectics, contrabando]
+
+  - q: injecting shell commands through a web form
+    kind: semantic
+    relevant: [silent-monitor, smog, hijack, intranet, inteceptor, contrabando]
+
+  - q: linux capabilities privilege escalation
+    kind: semantic
+    relevant: [empline, matryoshka]
+
+  - q: analysing captured network traffic
+    kind: semantic
+    relevant: [exfiltratoren, granupplysningen, masquerade, the-silent-transfer, smog]
+
+  - q: investigating a malware command and control infection
+    kind: semantic
+    relevant: [granupplysningen, masquerade, the-silent-transfer]
+
+  - q: XXE
+    kind: lexical
+    relevant: [mustacchio]
+
+  - q: attacking industrial control systems
+    kind: semantic
+    relevant: [kaboom]
+
+  - q: bash vulnerability in cgi scripts then a kernel exploit
+    kind: semantic
+    relevant: [oday]
+
+  - q: postgresql exploitation with metasploit
+    kind: lexical
+    relevant: [poster]
+
+  - q: exploiting a known CVE in a web application
+    kind: semantic
+    relevant: [cmspit, empline, silver-platter, extract, blueprint]
+
+  - q: bypassing one time password verification
+    kind: semantic
+    relevant: [hammer, inteceptor]
+
+  - q: cracking a private key passphrase
+    kind: semantic
+    relevant: [mustacchio, creativ]
+
+  - q: misconfigured network file share
+    kind: semantic
+    relevant: [hijack]
+
+  - q: python code execution
+    kind: semantic
+    relevant: [devilpy, vulnnet-dotpy, beachbar]
+
+  - q: tryhackme
+    kind: metadata
+    relevant_platform: TryHackMe   # expands to every writeup on that platform
