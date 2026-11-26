@@ -1,7 +1,7 @@
 # ctf-knowledge
 
 Semantic search, technique clustering and an RDF knowledge graph over the CTF writeups shown on
-[berukgebru.com](https://berukgebru.com). This is the sibling project to `../Portfolio`.
+[berukgebru.com/ctf/](https://berukgebru.com/ctf/). This is a sibling project.
 
 **Status: Phase 1.** The CPU pipeline is built. Phase 0 notebooks are kept for experiments.
 
