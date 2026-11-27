@@ -19,6 +19,7 @@ def client(tmp_path_factory):
 def test_health(client):
     r = client.get("/health").json()
     assert r["status"] == "ok" and r["writeups"] == 4
+    assert "index_hash" in r and r["code_sha"]
 
 
 def test_search(client):

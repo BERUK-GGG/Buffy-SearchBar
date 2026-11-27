@@ -10,6 +10,7 @@ graph.ttl, manifest.json), which is everything the search service needs.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import time
 
@@ -43,7 +44,14 @@ def build(refetch=False, offline=False, run_eval=True, log=print):
     (out / "doc_neighbors.json").write_text(json.dumps(neighbors, indent=1))
     graph.serialize(out / "graph.ttl", format="turtle")
 
+    # Content hash of what search serves. graph.ttl is excluded: rdflib gives blank nodes random
+    # ids on every run, and the graph is derived from these files anyway.
+    h = hashlib.sha256()
+    for name in ("docs.json", "chunks.json", "vectors.npy", "clusters.json", "doc_neighbors.json"):
+        h.update((out / name).read_bytes())
+
     manifest = {
+        "index_hash": h.hexdigest()[:16],
         "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "model": config.MODEL,
         "writeups": len(docs),

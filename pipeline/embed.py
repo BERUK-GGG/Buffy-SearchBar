@@ -44,7 +44,9 @@ class Embedder:
             vec = (hidden * m).sum(1) / m.sum(1)
         return vec / np.linalg.norm(vec, axis=1, keepdims=True)
 
-    def encode(self, texts, batch_size=16):
+    def encode(self, texts, batch_size=None):
+        # smaller batches = lower peak RAM during builds (EMBED_BATCH=4 on a small runner)
+        batch_size = batch_size or int(os.environ.get("EMBED_BATCH", 16))
         # sort by length so batches pad less (big speed-up on CPU), then restore order
         order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
         out = np.zeros((len(texts), 0), dtype=np.float32)

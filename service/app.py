@@ -111,7 +111,9 @@ def clean_query(q):
 def health():
     ix, m = state["index"], state["manifest"]
     return {"status": "ok", "writeups": len(ix.docs), "chunks": len(ix.chunks),
-            "built_at": m.get("built_at"), "model": m.get("model", {}).get("name")}
+            "built_at": m.get("built_at"), "model": m.get("model", {}).get("name"),
+            # the deploy job compares these with a fresh build to decide whether to redeploy
+            "index_hash": m.get("index_hash"), "code_sha": os.environ.get("GIT_SHA", "dev")}
 
 
 @app.get("/search")

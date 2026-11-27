@@ -14,13 +14,14 @@ RUN python -c "from huggingface_hub import hf_hub_download as d; from pipeline.c
 [d(m['hf_id'], f) for f in (m['onnx_file'], 'tokenizer.json')]"
 
 FROM base
+ARG GIT_SHA=dev
 COPY --from=model /opt/hf /opt/hf
 COPY pipeline/ pipeline/
 COPY service/ service/
 COPY data/index/ data/index/
 RUN useradd --system --uid 10001 buffy && chown -R buffy /app
 USER buffy
-ENV HF_HUB_OFFLINE=1 INDEX_DIR=/app/data/index EMBED_THREADS=2
+ENV HF_HUB_OFFLINE=1 INDEX_DIR=/app/data/index EMBED_THREADS=2 GIT_SHA=${GIT_SHA}
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
