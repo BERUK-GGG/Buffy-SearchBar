@@ -1,7 +1,7 @@
 import pytest
 
 from fixture_index import FakeEmbedder, write
-from pipeline.search import Index, rank_docs, rrf
+from pipeline.search import Index, prose_snippet, rank_docs, rrf
 
 
 @pytest.fixture(scope="module")
@@ -38,3 +38,9 @@ def test_concepts_and_similar(ix):
     assert ix.concepts("docker container escape")[0]["label"].startswith("docker")
     assert ix.similar("mustacchio")[0]["id"] == "election1"
     assert ix.similar("nope") == []
+
+
+def test_prose_snippet_skips_tool_output():
+    body = "root:x:0:0:root:/root:/bin/bash\n$ cat /etc/passwd\nThe passwd file confirms the LFI works and lists user accounts.\n"
+    assert prose_snippet(body).startswith("The passwd file confirms")
+    assert prose_snippet("only $code {here}") == "only $code {here}"     # falls back to raw text

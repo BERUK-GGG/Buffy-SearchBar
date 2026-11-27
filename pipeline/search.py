@@ -24,6 +24,28 @@ def rank_docs(chunk_scores, doc_ids):
     return sorted(best, key=lambda d: best[d][0], reverse=True), best
 
 
+CODE_START = ("$", "#", "<", "{", "[", "|", "┌", "└", "-", ">", "def ", "function ", "import ", "from ",
+              "return ", "if ", "for ", "while ", "echo ", "curl ", "sudo ", "cat ")
+
+
+def prose_snippet(body, n=240):
+    """First prose-looking lines of a chunk, skipping commands, tool output and code
+    ("root:x:0:0:...", "<?xml ...", "$ nmap ..."), which make poor result snippets."""
+    good = []
+    for line in body.splitlines():
+        s = line.strip()
+        if (len(s) < 25 or s.startswith(CODE_START) or s.endswith(("{", "}", ";", ")", ","))
+                or "|" in s or "   " in s):                     # tables / aligned tool output
+            continue
+        letters = sum(ch.isalpha() or ch == " " for ch in s)
+        if letters / len(s) >= 0.8:
+            good.append(s)
+        if sum(map(len, good)) >= n:
+            break
+    text = " ".join(good) if good else " ".join(body.split())
+    return text[:n]
+
+
 def rrf(*rankings, k=config.RRF_K):
     score = {}
     for r in rankings:
@@ -80,7 +102,7 @@ class Index:
                 "title": self.docs[d]["title"],
                 "platform": self.docs[d]["platform"],
                 "section": c["section"],
-                "snippet": c["body"][:240],
+                "snippet": prose_snippet(c["body"]),
                 "score": round(score, 4),
                 "cluster": c.get("cluster", -1),
             })
