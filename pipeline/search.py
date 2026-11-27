@@ -76,6 +76,7 @@ class Index:
             c = self.chunks[self._snippet_chunk(d, sims)]
             out.append({
                 "id": d,
+                "index_id": self.docs[d].get("index_id", d),     # the id used by the site's ctf-index.json
                 "title": self.docs[d]["title"],
                 "platform": self.docs[d]["platform"],
                 "section": c["section"],
@@ -109,7 +110,8 @@ class Index:
                 for cid in ranked[:max_clusters] if votes[cid] >= min_ratio * top]
 
     def similar(self, doc_id):
-        return [{"id": d, "title": self.docs[d]["title"], "platform": self.docs[d]["platform"], "score": s}
+        return [{"id": d, "index_id": self.docs[d].get("index_id", d), "title": self.docs[d]["title"],
+                 "platform": self.docs[d]["platform"], "score": s}
                 for d, s in self.neighbors.get(doc_id, []) if d in self.docs]
 
 

@@ -28,7 +28,7 @@ def test_search(client):
     body = r.json()
     assert body["query"] == "xxe xml entity"
     assert body["results"][0]["id"] == "mustacchio" and len(body["results"]) == 2
-    assert {"title", "platform", "section", "snippet", "score"} <= body["results"][0].keys()
+    assert {"index_id", "title", "platform", "section", "snippet", "score"} <= body["results"][0].keys()
 
 
 @pytest.mark.parametrize("params,status", [
