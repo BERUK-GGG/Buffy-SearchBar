@@ -1,4 +1,5 @@
 """Single place for paths and tunables. Values come from the Phase-0 notebooks."""
+import os
 import pathlib
 import re
 
@@ -10,8 +11,13 @@ EVAL_FILE = ROOT / "eval" / "queries.yaml"
 ONTOLOGY = ROOT / "ontology" / "ctf.ttl"
 
 # --- source ------------------------------------------------------------------------
-SITE = "https://berukgebru.com"        # public Drive proxy of the portfolio: no API key needed
+# With DRIVE_API_KEY set, writeups come straight from the Google Drive API. Without it, through the
+# portfolio's public Drive proxy (no key needed, but every request goes through the site).
+SITE = "https://berukgebru.com"
 INDEX_URL = f"{SITE}/ctf/ctf-index.json"
+INDEX_FILE = os.environ.get("BUFFY_INDEX_FILE")    # local ctf-index.json instead of INDEX_URL
+DRIVE_API_KEY = os.environ.get("DRIVE_API_KEY")
+DRIVE_API = "https://www.googleapis.com/drive/v3/files"
 
 # --- embedding model (winner of notebook 02 on Colab: hybrid nDCG@10 0.839) ---------
 MODEL = {

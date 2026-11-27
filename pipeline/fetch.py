@@ -1,9 +1,10 @@
-"""Download writeup markdown through the portfolio's public Drive proxy into data/raw/."""
+"""Download writeup markdown from Google Drive (or the portfolio's Drive proxy) into data/raw/."""
 import hashlib
 import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import config
@@ -21,6 +22,35 @@ def http_get(url, retries=4):
                 time.sleep(2 * (attempt + 1))
                 continue
             raise
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt < retries - 1:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise RuntimeError(f"GET {redact(url)} failed: {e}") from e
+
+
+def redact(url):
+    return re.sub(r"([?&]key=)[^&]+", r"\1REDACTED", url)
+
+
+def list_url(folder_id):
+    if config.DRIVE_API_KEY:
+        q = urllib.parse.urlencode({"q": f"'{folder_id}' in parents and trashed = false",
+                                    "fields": "files(id,name)", "key": config.DRIVE_API_KEY})
+        return f"{config.DRIVE_API}?{q}"
+    return f"{config.SITE}/api/drive/list/{folder_id}"
+
+
+def file_url(file_id):
+    if config.DRIVE_API_KEY:
+        return f"{config.DRIVE_API}/{file_id}?alt=media&key={urllib.parse.quote(config.DRIVE_API_KEY)}"
+    return f"{config.SITE}/api/drive/file/{file_id}"
+
+
+def load_index():
+    if config.INDEX_FILE:
+        return json.loads(open(config.INDEX_FILE, encoding="utf-8").read())
+    return json.loads(http_get(config.INDEX_URL))
 
 
 def slug(s):
@@ -37,7 +67,7 @@ def fetch(force=False, offline=False, log=print):
     if offline:
         index = json.loads(meta_path.read_text())
     else:
-        index = json.loads(http_get(config.INDEX_URL))
+        index = load_index()
         meta_path.write_text(json.dumps(index, indent=1))
 
     docs, skipped = [], []
@@ -46,7 +76,7 @@ def fetch(force=False, offline=False, log=print):
         path = config.RAW / f"{sid}.md"
         if not offline and (force or not path.exists()):
             try:
-                listing = json.loads(http_get(f"{config.SITE}/api/drive/list/{ctf['driveFolderId']}"))
+                listing = json.loads(http_get(list_url(ctf['driveFolderId'])))
             except urllib.error.HTTPError as e:
                 skipped.append(f"{ctf['id']} (HTTP {e.code}: folder not shared publicly?)")
                 continue
@@ -55,10 +85,11 @@ def fetch(force=False, offline=False, log=print):
                 skipped.append(f"{ctf['id']} (no .md in folder)")
                 continue
             text = "\n\n".join(
-                http_get(f"{config.SITE}/api/drive/file/{f['id']}").decode("utf-8", "replace") for f in md_files
+                http_get(file_url(f['id'])).decode("utf-8", "replace") for f in md_files
             )
             path.write_text(text, encoding="utf-8")
-            time.sleep(0.6)
+            if not config.DRIVE_API_KEY:
+                time.sleep(0.6)    # the site proxy allows 2 req/s
         if not path.exists():
             skipped.append(f"{ctf['id']} (not cached)")
             continue
